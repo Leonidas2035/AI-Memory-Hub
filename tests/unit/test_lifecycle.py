@@ -63,7 +63,7 @@ def test_end_to_end_session_episode_state_candidate_and_context(tmp_path):
     promoted = lifecycle.promotion_apply(candidate["candidate_id"], approve=True)
     assert promoted["promoted"] is True
     bundle = lifecycle.build_context_bundle("TEST-PROJECT", "deterministic example")
-    assert set(bundle["sections"]) == {"PROJECT_STATE", "DECISIONS", "SEMANTIC_MEMORY", "RECENT_EPISODES", "ACTIVE_TASKS", "KNOWN_BLOCKERS"}
+    assert set(bundle["sections"]) == {"PROJECT_STATE", "DECISIONS", "SEMANTIC_MEMORY", "RECENT_EPISODES", "ACTIVE_TASKS", "KNOWN_BLOCKERS", "MARKET_RESEARCH"}
 
 
 def test_hypothesis_never_becomes_verified_and_duplicates_conflicts_are_controlled(tmp_path):

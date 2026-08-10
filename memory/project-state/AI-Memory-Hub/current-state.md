@@ -44,12 +44,15 @@ Push the validated merge and search hardening changes to origin/main.
 
 ## Latest Decisions
 
+- DEC-0011: Codex orchestrates host-provider result ingestion
+- DEC-0012: Market observations are evidence, not semantic trading knowledge
 - DEC-0008: Session to episode lifecycle
 - DEC-0009: Semantic promotion remains conservative
 - DEC-0010: Project state is synchronized from validated session deltas
 
 ## Next Actions
 
+- Use a verified structured provider before deterministic quantitative calculations.
 - Restart Codex to load the freshly installed MCP server code, then begin the TickerSage stage.
 
 ## Last Verified
@@ -58,5 +61,10 @@ Push the validated merge and search hardening changes to origin/main.
 
 ## Latest Verification
 
+- python -m pytest: 21 passed / 0 failed
 - python -m pytest: 17 passed / 0 failed
 - fresh MCP stdio client test: session lifecycle completed against a newly launched MCP server
+
+## Known Issues
+
+- TickerSage BTCUSDT spot 1h live request timed out; OBS observation recorded without market values.

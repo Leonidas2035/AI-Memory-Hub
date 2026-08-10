@@ -5,6 +5,7 @@ from typing import Any
 
 from ai_memory_hub.service import MemoryService
 from ai_memory_hub.lifecycle import LifecycleService
+from ai_memory_hub.market_research import MarketResearchService
 
 
 def create_server(service: MemoryService | None = None):
@@ -19,6 +20,7 @@ def create_server(service: MemoryService | None = None):
             raise RuntimeError("MCP support is optional; install with `pip install -e '.[mcp]'`") from exc
     service = service or MemoryService()
     lifecycle = LifecycleService(service)
+    market = MarketResearchService(service)
     app = FastMCP("ai-memory-hub")
 
     @app.tool()
@@ -98,8 +100,37 @@ def create_server(service: MemoryService | None = None):
         session = lifecycle._load(session_id)
         return {"session_id": session_id, "delta": lifecycle.generate_project_state_delta(session, "pending-episode").__dict__}
     @app.tool()
-    def context_build(project: str, query: str, limits: dict[str, int] | None = None) -> dict[str, Any]:
-        return lifecycle.build_context_bundle(project, query, limits)
+    def context_build(project: str, query: str, limits: dict[str, int] | None = None, symbol: str | None = None,
+                      market: str | None = None, timeframe: str | None = None) -> dict[str, Any]:
+        return lifecycle.build_context_bundle(project, query, limits, symbol, market, timeframe)
+    @app.tool()
+    def market_provider_status(provider: str = "TickerSage") -> dict[str, Any]: return market.market_provider_status(provider)
+    @app.tool()
+    def market_observation_create(provider: str, symbol: str, market_type: str, timeframe: str, observed_at: str | None,
+                                  provider_status: str, indicators: list[dict[str, Any]] | None = None, market_context: dict[str, Any] | None = None,
+                                  source_reference: dict[str, Any] | None = None, error: dict[str, Any] | None = None, project: str = "TradingResearch",
+                                  notes: str | None = None, stale_after: str | None = None, valid_until: str | None = None,
+                                  raw_payload_reference: str | None = None, research_session: str | None = None) -> dict[str, Any]:
+        return market.market_observation_create(provider=provider, symbol=symbol, market=market_type, timeframe=timeframe, observed_at=observed_at,
+            provider_status=provider_status, indicators=indicators, market_context=market_context, source_reference=source_reference, error=error,
+            project=project, notes=notes, stale_after=stale_after, valid_until=valid_until, raw_payload_reference=raw_payload_reference, research_session=research_session)
+    @app.tool()
+    def market_observation_get(observation_id: str) -> dict[str, Any] | None: return market.market_observation_get(observation_id)
+    @app.tool()
+    def market_research_create(observation_id: str, objective: str, project: str, interpretation: str | None = None, hypothesis: str | None = None,
+                               risks: list[str] | None = None, missing_data: list[str] | None = None, status: str = "OBSERVATION") -> dict[str, Any]:
+        return market.market_research_create(observation_id=observation_id, objective=objective, project=project, interpretation=interpretation,
+            hypothesis=hypothesis, risks=risks, missing_data=missing_data, status=status)
+    @app.tool()
+    def market_research_get(research_id: str) -> dict[str, Any] | None: return market.market_research_get(research_id)
+    @app.tool()
+    def trading_hypothesis_create(research_id: str, statement: str, direction: str = "NONE", conditions: list[str] | None = None,
+                                  invalidation_conditions: list[str] | None = None, confidence: float = 0.0, evidence: list[str] | None = None) -> dict[str, Any]:
+        return market.trading_hypothesis_create(research_id=research_id, statement=statement, direction=direction, conditions=conditions,
+            invalidation_conditions=invalidation_conditions, confidence=confidence, evidence=evidence)
+    @app.tool()
+    def trading_hypothesis_update(hypothesis_id: str, status: str, evidence: list[str] | None = None) -> dict[str, Any]:
+        return market.trading_hypothesis_update(hypothesis_id, status, evidence)
     return app
 
 

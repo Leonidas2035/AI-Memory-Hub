@@ -15,3 +15,4 @@ Rules:
 - Use `aimemory validate` after structural memory changes. See `docs/memory-model.md` and `docs/operations.md`.
 - During a significant session, record only material observable events (files, concise commands/tests, decisions, errors, blockers, tasks, commits, and pushes). Never record private reasoning or full command output.
 - After validated significant work, complete the session. This creates an episode, applies a compact verified project-state delta, and may create promotion candidates. Review candidates before promoting; uncertainty remains an assumption or hypothesis.
+- For significant market research, retrieve relevant state, accepted decisions, validated knowledge, and recent symbol/timeframe research; start a `market_research` session. Record provider status, keep observation, interpretation, and hypothesis separate, and never auto-promote an indicator observation to trading knowledge.

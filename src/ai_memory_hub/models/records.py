@@ -135,3 +135,93 @@ class ProjectStateDelta:
     latest_verification: list[str] = field(default_factory=list)
     next_actions: list[str] = field(default_factory=list)
     last_verified: str | None = None
+
+
+@dataclass(frozen=True)
+class IndicatorRequest:
+    name: str
+    parameters: tuple[float, ...] = ()
+    pane: str = "main"
+
+
+@dataclass(frozen=True)
+class IndicatorObservation:
+    name: str
+    values: dict[str, Any] = field(default_factory=dict)
+    parameters: tuple[float, ...] = ()
+    pane: str = "main"
+
+
+@dataclass(frozen=True)
+class MarketSourceReference:
+    provider: str
+    tool: str | None
+    request_parameters: dict[str, Any]
+    requested_at: str
+    response_status: str
+    source_mode: str = "external_result"
+
+
+@dataclass(frozen=True)
+class MarketAnalysisRequest:
+    symbol: str
+    market: str
+    interval: str
+    indicators: tuple[IndicatorRequest, ...] = ()
+    requested_at: str = ""
+    purpose: str = "market research"
+    project: str | None = None
+    research_session: str | None = None
+
+
+@dataclass
+class MarketObservation:
+    observation_id: str
+    provider: str
+    symbol: str
+    market_type: str
+    timeframe: str
+    observed_at: str | None
+    received_at: str
+    price_context: dict[str, Any] = field(default_factory=dict)
+    indicators: list[IndicatorObservation] = field(default_factory=list)
+    source_reference: MarketSourceReference | None = None
+    status: str = "AVAILABLE"
+    confidence: float = 0.0
+    raw_payload_reference: str | None = None
+    notes: str | None = None
+
+
+@dataclass
+class MarketResearchRecord:
+    research_id: str
+    observation_id: str
+    project: str
+    status: str = "OBSERVATION"
+    interpretation: str | None = None
+    hypothesis: str | None = None
+
+
+@dataclass
+class TradingHypothesis:
+    hypothesis_id: str
+    research_id: str
+    statement: str
+    symbol: str
+    market: str
+    timeframe: str
+    direction: str = "NONE"
+    conditions: list[str] = field(default_factory=list)
+    invalidation_conditions: list[str] = field(default_factory=list)
+    confidence: float = 0.0
+    status: str = "HYPOTHESIS"
+    evidence: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class BacktestEvidence:
+    evidence_id: str
+    hypothesis_id: str
+    evidence_type: str
+    status: str
+    reference: str

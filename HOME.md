@@ -11,3 +11,5 @@ type: dashboard
 - [[ARCHITECTURE|Architecture]]
 - [[inbox/README|Inbox]]
 - [[memory/promotions/|Promotion Candidates]]
+- [[memory/research/market/|Market Research]]
+- [[memory/research/hypotheses/|Trading Hypotheses]]

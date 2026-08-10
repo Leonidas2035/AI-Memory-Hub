@@ -54,3 +54,5 @@ AI-Memory-Hub is a Markdown-first, Obsidian-compatible memory vault with a rebui
 For substantial Codex work, use `aimemory session start PROJECT "objective"`, record concise observable events, and use `aimemory session complete SESSION_ID`. Completion creates a durable episode when significant, updates a compact project snapshot, and creates pending promotion candidates. Build a focused future-work briefing with `aimemory context build PROJECT "query"`.
 
 See [session memory](docs/session-memory.md), [promotion](docs/promotion.md), and [context retrieval](docs/context-retrieval.md).
+
+Market research accepts externally normalized provider results; it does not make local live-provider calls. See [market data](docs/market-data.md), [TickerSage](docs/tickersage.md), and [trading research lifecycle](docs/trading-research-lifecycle.md).

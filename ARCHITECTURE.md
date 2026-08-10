@@ -51,6 +51,14 @@ TickerSage (optional) → MarketDataProvider → research observation → valida
 
 Raw candles stay in a dedicated market-data subsystem, not Git Markdown.
 
+## Market research boundary
+
+```text
+Codex host provider → external_result observation → research → hypothesis → validation evidence
+```
+
+The local hub never calls Codex-host tools. Provider failure is a first-class observation state, and neither live chart context nor an indicator observation is semantic trading knowledge.
+
 ## Ingestion and promotion
 
 ```text

@@ -335,19 +335,23 @@ class LifecycleService:
         self.memory.update(candidate_id, metadata={"status": "promoted", "semantic_id": semantic_id})
         return {"promoted": True, "semantic": result, "review": review}
 
-    def build_context_bundle(self, project: str, query: str, limits: dict[str, int] | None = None) -> dict[str, Any]:
+    def build_context_bundle(self, project: str, query: str, limits: dict[str, int] | None = None,
+                             symbol: str | None = None, market: str | None = None, timeframe: str | None = None) -> dict[str, Any]:
         limits = {"max_total_chars": 8000, "max_records": 16, "max_episode_records": 3, "max_semantic_records": 5, "max_decisions": 5, "max_tasks": 4, **(limits or {})}
         authority = ["accepted decision", "verified semantic memory", "current project state", "verified recent episode", "active task", "assumption", "hypothesis"]
         state = self.memory.get(f"PRJ-{_slug(project)}")
         found = self.memory.search_memory(query, project=project, limit=limits["max_records"] * 3)
-        sections: dict[str, list[dict[str, Any]]] = {"PROJECT_STATE": [], "DECISIONS": [], "SEMANTIC_MEMORY": [], "RECENT_EPISODES": [], "ACTIVE_TASKS": [], "KNOWN_BLOCKERS": []}
+        sections: dict[str, list[dict[str, Any]]] = {"PROJECT_STATE": [], "DECISIONS": [], "SEMANTIC_MEMORY": [], "RECENT_EPISODES": [], "ACTIVE_TASKS": [], "KNOWN_BLOCKERS": [], "MARKET_RESEARCH": []}
         if state: sections["PROJECT_STATE"].append(self._context_item(state))
-        caps = {"decision": ("DECISIONS", limits["max_decisions"]), "semantic": ("SEMANTIC_MEMORY", limits["max_semantic_records"]), "episodic": ("RECENT_EPISODES", limits["max_episode_records"]), "task": ("ACTIVE_TASKS", limits["max_tasks"])}
+        caps = {"decision": ("DECISIONS", limits["max_decisions"]), "semantic": ("SEMANTIC_MEMORY", limits["max_semantic_records"]), "episodic": ("RECENT_EPISODES", limits["max_episode_records"]), "task": ("ACTIVE_TASKS", limits["max_tasks"]), "research": ("MARKET_RESEARCH", limits["max_episode_records"])}
         for result in found:
             category = caps.get(result["type"])
             if not category or len(sections[category[0]]) >= category[1]: continue
             item = self.memory.get(result["id"])
             if not item: continue
+            metadata = item["metadata"]
+            if result["type"] == "research" and (metadata.get("research_type") not in {"market_observation", "market_analysis", "trading_hypothesis"} or (symbol and metadata.get("symbol") != symbol) or (market and metadata.get("market") != market) or (timeframe and metadata.get("timeframe") != timeframe)):
+                continue
             if result["type"] == "decision" and item["metadata"].get("verification_status") != "accepted": continue
             if result["type"] == "task" and item["metadata"].get("status") not in {"active", "blocked", "ready"}: continue
             sections[category[0]].append(self._context_item(item))

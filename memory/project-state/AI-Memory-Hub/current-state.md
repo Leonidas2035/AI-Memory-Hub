@@ -52,6 +52,7 @@ Push the validated merge and search hardening changes to origin/main.
 
 ## Next Actions
 
+- Design Hermes integration without adding execution code.
 - Use a verified structured provider before deterministic quantitative calculations.
 - Restart Codex to load the freshly installed MCP server code, then begin the TickerSage stage.
 
@@ -61,6 +62,7 @@ Push the validated merge and search hardening changes to origin/main.
 
 ## Latest Verification
 
+- python -m pytest: 27 passed / 0 failed
 - Binance public BTCUSDT 1h limit 10 fetch/store/readback: 10 validated candles; 10 read back; dataset DATA-20260810-004
 - python -m pytest: 21 passed / 0 failed
 - python -m pytest: 17 passed / 0 failed

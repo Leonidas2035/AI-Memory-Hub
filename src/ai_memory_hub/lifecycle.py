@@ -341,7 +341,7 @@ class LifecycleService:
         authority = ["accepted decision", "verified semantic memory", "current project state", "verified recent episode", "active task", "assumption", "hypothesis"]
         state = self.memory.get(f"PRJ-{_slug(project)}")
         found = self.memory.search_memory(query, project=project, limit=limits["max_records"] * 3)
-        sections: dict[str, list[dict[str, Any]]] = {"PROJECT_STATE": [], "DECISIONS": [], "SEMANTIC_MEMORY": [], "RECENT_EPISODES": [], "ACTIVE_TASKS": [], "KNOWN_BLOCKERS": [], "MARKET_RESEARCH": []}
+        sections: dict[str, list[dict[str, Any]]] = {"PROJECT_STATE": [], "DECISIONS": [], "SEMANTIC_MEMORY": [], "RECENT_EPISODES": [], "ACTIVE_TASKS": [], "KNOWN_BLOCKERS": [], "MARKET_RESEARCH": [], "DATASETS": [], "FEATURE_SETS": [], "BACKTEST_EVIDENCE": [], "TRADING_HYPOTHESES": []}
         if state: sections["PROJECT_STATE"].append(self._context_item(state))
         caps = {"decision": ("DECISIONS", limits["max_decisions"]), "semantic": ("SEMANTIC_MEMORY", limits["max_semantic_records"]), "episodic": ("RECENT_EPISODES", limits["max_episode_records"]), "task": ("ACTIVE_TASKS", limits["max_tasks"]), "research": ("MARKET_RESEARCH", limits["max_episode_records"])}
         for result in found:
@@ -350,7 +350,12 @@ class LifecycleService:
             item = self.memory.get(result["id"])
             if not item: continue
             metadata = item["metadata"]
-            if result["type"] == "research" and (metadata.get("research_type") not in {"market_observation", "market_analysis", "trading_hypothesis"} or (symbol and metadata.get("symbol") != symbol) or (market and metadata.get("market") != market) or (timeframe and metadata.get("timeframe") != timeframe)):
+            if result["type"] == "research" and (symbol and metadata.get("symbol") != symbol or market and metadata.get("market") != market or timeframe and metadata.get("timeframe") != timeframe):
+                continue
+            if result["type"] == "research":
+                lookup={"market_dataset":"DATASETS","feature_set":"FEATURE_SETS","backtest_evidence":"BACKTEST_EVIDENCE","trading_hypothesis":"TRADING_HYPOTHESES","market_observation":"MARKET_RESEARCH","market_analysis":"MARKET_RESEARCH"}; target=lookup.get(metadata.get("research_type"))
+                if not target: continue
+                if len(sections[target]) < limits["max_episode_records"]: sections[target].append(self._context_item(item))
                 continue
             if result["type"] == "decision" and item["metadata"].get("verification_status") != "accepted": continue
             if result["type"] == "task" and item["metadata"].get("status") not in {"active", "blocked", "ready"}: continue

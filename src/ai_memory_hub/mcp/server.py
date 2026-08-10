@@ -150,6 +150,12 @@ def create_server(service: MemoryService | None = None):
         return quant.backtest_evidence_create(hypothesis_id,dataset_id,feature_set_id,strategy_name,strategy_version,parameters,results,fees,slippage_model)
     @app.tool()
     def backtest_evidence_get(evidence_id: str) -> dict[str, Any] | None: return service.get(evidence_id)
+    @app.tool()
+    def backtest_run_reference(hypothesis_id: str, dataset_id: str, feature_set_id: str, strategy: str, parameters: dict[str, Any], execution_assumptions: dict[str, Any]) -> dict[str, Any]:
+        return quant.run_reference(hypothesis_id,dataset_id,feature_set_id,strategy,parameters,execution_assumptions)
+    @app.tool()
+    def quant_context_build(project: str, query: str, limits: dict[str, int] | None = None, symbol: str | None = None) -> dict[str, Any]:
+        return lifecycle.build_context_bundle(project,query,limits,symbol)
     return app
 
 

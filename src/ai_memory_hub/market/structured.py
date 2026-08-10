@@ -120,3 +120,39 @@ class QuantEvidenceService:
         record=self.memory.create(f"memory/research/backtests/{ident.lower()}.md",meta,"Backtest evidence: "+strategy_name,"# Results\n\n```json\n"+json.dumps(results,indent=2)+"\n```\n\n# Assumptions\n\n- Fees: "+str(fees)+"\n- Slippage: "+str(slippage_model)+"\n\n# Provenance\n\nDataset: "+dataset_id+"\nFeature set: "+feature_set_id)
         self.memory.update(hypothesis_id,metadata={"status":"BACKTESTED","evidence":list(hyp["metadata"].get("evidence",[]))+[ident]})
         return record
+    def run_reference(self,hypothesis_id,dataset_id,feature_set_id,strategy,parameters,assumptions):
+        ds=self.memory.get(dataset_id); fs=self.memory.get(feature_set_id)
+        if not ds or not fs or fs["metadata"].get("dataset_id")!=dataset_id: raise ValidationError("dataset or feature set mismatch")
+        meta=ds["metadata"]; candles=self.store.read_candles(meta["provider"],meta["market"],meta["symbol"],meta["timeframe"])
+        result=BacktestRunner().run(candles,strategy,parameters,assumptions)
+        return self.backtest_evidence_create(hypothesis_id,dataset_id,feature_set_id,strategy,"v1",parameters,result,{"fee_bps":assumptions["fee_bps"]},{"fixed_bps":assumptions["slippage_bps"]})
+
+class BacktestRunner:
+    """Registered reference strategy only: close-T signal, open-(T+1) execution."""
+    STRATEGIES={"reference_ema_cross_v1"}
+    def run(self,candles:list[Candle],strategy:str,parameters:dict[str,Any],assumptions:dict[str,Any])->dict[str,Any]:
+        if strategy not in self.STRATEGIES: raise ValidationError("unknown strategy")
+        validate_candles(candles)
+        capital=float(assumptions.get("initial_capital",0)); fee=float(assumptions.get("fee_bps",-1)); slip=float(assumptions.get("slippage_bps",-1))
+        if capital<=0 or fee<0 or slip<0: raise ValidationError("positive capital and non-negative explicit fees/slippage required")
+        fast,slow=int(parameters.get("fast",20)),int(parameters.get("slow",50))
+        if len(candles)<=slow+1: raise ValidationError("insufficient warmup")
+        closes=[float(c.close) for c in candles]; opens=[float(c.open) for c in candles]
+        def ema(n):
+            a=2/(n+1); out=[]
+            for x in closes: out.append(x if not out else a*x+(1-a)*out[-1])
+            return out
+        f,s=ema(fast),ema(slow); pos=None; trades=[]; equity=[capital]
+        for t in range(slow, len(candles)-1):
+            up=f[t-1]<=s[t-1] and f[t]>s[t]; down=f[t-1]>=s[t-1] and f[t]<s[t]
+            px=opens[t+1]
+            if up and pos is None:
+                entry=px*(1+slip/10000); units=capital/(entry*(1+fee/10000)); pos=(t+1,entry,units); capital-=units*entry*fee/10000
+            elif down and pos:
+                ti,entry,units=pos; exit=px*(1-slip/10000); gross=units*(exit-entry); costs=units*(entry+exit)*fee/10000; net=gross-costs; capital+=units*exit*(1-fee/10000); trades.append({"entry_time":candles[ti].open_time,"entry_price":entry,"exit_time":candles[t+1].open_time,"exit_price":exit,"gross_pnl":gross,"fees":costs,"net_pnl":net}); pos=None
+            equity.append(capital if not pos else capital+pos[2]*closes[t])
+        if pos: # no fabricated final trade; retain marked equity only
+            equity.append(capital+pos[2]*closes[-1])
+        wins=sum(x["net_pnl"]>0 for x in trades); losses=sum(x["net_pnl"]<0 for x in trades); grosswin=sum(max(x["net_pnl"],0) for x in trades); grossloss=-sum(min(x["net_pnl"],0) for x in trades); peak=max(equity[0],1); dd=0
+        for x in equity: peak=max(peak,x); dd=max(dd,(peak-x)/peak)
+        return {"trade_count":len(trades),"winning_trades":wins,"losing_trades":losses,"win_rate":wins/len(trades) if trades else 0,"gross_return":sum(x["gross_pnl"] for x in trades)/float(assumptions["initial_capital"]),"net_return":(capital-float(assumptions["initial_capital"]))/float(assumptions["initial_capital"]),"max_drawdown":dd,"profit_factor":grosswin/grossloss if grossloss else None,"initial_capital":float(assumptions["initial_capital"]),"final_capital":capital,"trades":trades,"execution_model":"signal at close T; execution at open T+1"}

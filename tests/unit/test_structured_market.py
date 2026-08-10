@@ -5,7 +5,7 @@ import asyncio
 import pytest
 from ai_memory_hub.config import Settings
 from ai_memory_hub.models.records import Candle, FeatureDefinition, ValidationError
-from ai_memory_hub.market.structured import CandleBatch, ParquetMarketStore, QuantEvidenceService, detect_gaps, feature_values, validate_candles
+from ai_memory_hub.market.structured import CandleBatch, ParquetMarketStore, QuantEvidenceService, BacktestRunner, detect_gaps, feature_values, validate_candles
 from ai_memory_hub.service import MemoryService
 from ai_memory_hub.market_research import MarketResearchService
 from ai_memory_hub.mcp.server import create_server
@@ -32,3 +32,9 @@ def test_mcp_quant_tools(tmp_path):
     app=create_server(MemoryService(Settings(tmp_path,tmp_path/".runtime/index/db.sqlite3")))
     result=asyncio.run(app.call_tool("market_dataset_validate",{"provider":"Fixture","market":"spot","symbol":"BTCUSDT","interval":"1h"}))
     assert result.is_error is False
+
+def test_reference_runner_next_bar_deterministic():
+    c=candles(80); r=BacktestRunner(); a={"initial_capital":1000,"fee_bps":10,"slippage_bps":5}
+    one=r.run(c,"reference_ema_cross_v1",{"fast":2,"slow":3},a); two=r.run(c,"reference_ema_cross_v1",{"fast":2,"slow":3},a)
+    assert one==two and one["execution_model"].endswith("open T+1")
+    with pytest.raises(ValidationError): r.run(c,"nope",{},a)

@@ -61,6 +61,7 @@ Push the validated merge and search hardening changes to origin/main.
 
 ## Latest Verification
 
+- Binance public BTCUSDT 1h limit 10 fetch/store/readback: 10 validated candles; 10 read back; dataset DATA-20260810-004
 - python -m pytest: 21 passed / 0 failed
 - python -m pytest: 17 passed / 0 failed
 - fresh MCP stdio client test: session lifecycle completed against a newly launched MCP server

@@ -6,6 +6,7 @@ from typing import Any
 from ai_memory_hub.service import MemoryService
 from ai_memory_hub.lifecycle import LifecycleService
 from ai_memory_hub.market_research import MarketResearchService
+from ai_memory_hub.market.structured import BinanceMarketDataProvider, ParquetMarketStore, QuantEvidenceService
 
 
 def create_server(service: MemoryService | None = None):
@@ -21,6 +22,7 @@ def create_server(service: MemoryService | None = None):
     service = service or MemoryService()
     lifecycle = LifecycleService(service)
     market = MarketResearchService(service)
+    quant = QuantEvidenceService(service, ParquetMarketStore(service.settings.vault_path / "data/market"))
     app = FastMCP("ai-memory-hub")
 
     @app.tool()
@@ -131,6 +133,23 @@ def create_server(service: MemoryService | None = None):
     @app.tool()
     def trading_hypothesis_update(hypothesis_id: str, status: str, evidence: list[str] | None = None) -> dict[str, Any]:
         return market.trading_hypothesis_update(hypothesis_id, status, evidence)
+    @app.tool()
+    def market_candles_fetch(symbol: str, interval: str, limit: int = 100, provider: str = "Binance") -> dict[str, Any]:
+        if provider != "Binance": raise ValueError("only configured Binance public provider is supported")
+        batch=BinanceMarketDataProvider().get_candles(symbol,interval,limit=limit); store=quant.store; path=store.append_candles(batch); return quant.dataset_manifest_create(batch,path)
+    @app.tool()
+    def market_dataset_get(dataset_id: str) -> dict[str, Any] | None: return service.get(dataset_id)
+    @app.tool()
+    def market_dataset_validate(provider: str, market: str, symbol: str, interval: str) -> dict[str, Any]: return quant.store.validate_dataset(provider,market,symbol,interval)
+    @app.tool()
+    def feature_set_create(dataset_id: str, definitions: list[dict[str, Any]]) -> dict[str, Any]:
+        from ai_memory_hub.models.records import FeatureDefinition
+        return quant.feature_set_create(dataset_id,[FeatureDefinition(**item) for item in definitions])
+    @app.tool()
+    def backtest_evidence_create(hypothesis_id: str, dataset_id: str, feature_set_id: str, strategy_name: str, strategy_version: str, parameters: dict[str, Any], results: dict[str, Any], fees: dict[str, Any], slippage_model: dict[str, Any]) -> dict[str, Any]:
+        return quant.backtest_evidence_create(hypothesis_id,dataset_id,feature_set_id,strategy_name,strategy_version,parameters,results,fees,slippage_model)
+    @app.tool()
+    def backtest_evidence_get(evidence_id: str) -> dict[str, Any] | None: return service.get(evidence_id)
     return app
 
 

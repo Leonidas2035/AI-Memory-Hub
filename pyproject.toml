@@ -7,7 +7,7 @@ name = "ai-memory-hub"
 version = "0.1.0"
 description = "Inspectable Markdown-first persistent memory for AI agents"
 requires-python = ">=3.11"
-dependencies = ["PyYAML>=6.0"]
+dependencies = ["PyYAML>=6.0", "pyarrow>=16.0"]
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.0"]

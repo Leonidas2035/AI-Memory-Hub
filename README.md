@@ -56,3 +56,5 @@ For substantial Codex work, use `aimemory session start PROJECT "objective"`, re
 See [session memory](docs/session-memory.md), [promotion](docs/promotion.md), and [context retrieval](docs/context-retrieval.md).
 
 Market research accepts externally normalized provider results; it does not make local live-provider calls. See [market data](docs/market-data.md), [TickerSage](docs/tickersage.md), and [trading research lifecycle](docs/trading-research-lifecycle.md).
+
+Structured Binance public data is validated and stored as ignored Parquet; Markdown retains only reproducible dataset, feature, and evidence metadata. See [structured market data](docs/structured-market-data.md).

@@ -59,6 +59,14 @@ Codex host provider → external_result observation → research → hypothesis 
 
 The local hub never calls Codex-host tools. Provider failure is a first-class observation state, and neither live chart context nor an indicator observation is semantic trading knowledge.
 
+## Structured quantitative data
+
+```text
+Binance public klines → validated CandleBatch → ignored Parquet → deterministic FeatureSet → BacktestEvidence
+```
+
+Markdown stores dataset/feature/evidence metadata only. Raw candles never enter context bundles; future MarketDataHub and local Parquet providers fit this structured-data boundary.
+
 ## Ingestion and promotion
 
 ```text

@@ -13,3 +13,6 @@ type: dashboard
 - [[memory/promotions/|Promotion Candidates]]
 - [[memory/research/market/|Market Research]]
 - [[memory/research/hypotheses/|Trading Hypotheses]]
+- [[memory/research/datasets/|Market Datasets]]
+- [[memory/research/features/|Feature Sets]]
+- [[memory/research/backtests/|Backtest Evidence]]

@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
+from decimal import Decimal
 
 ALLOWED_TYPES = {"short-term", "episodic", "semantic", "decision", "task", "project-state", "research", "entity", "promotion-candidate"}
 KNOWLEDGE_TYPES = {"verified_fact", "decision", "assumption", "hypothesis", "inference", "deprecated_knowledge"}
@@ -225,3 +226,34 @@ class BacktestEvidence:
     evidence_type: str
     status: str
     reference: str
+
+
+@dataclass(frozen=True)
+class Candle:
+    symbol: str; market: str; interval: str; open_time: int; close_time: int
+    open: Decimal; high: Decimal; low: Decimal; close: Decimal; volume: Decimal
+    quote_volume: Decimal | None = None; trade_count: int | None = None
+    taker_buy_base_volume: Decimal | None = None; taker_buy_quote_volume: Decimal | None = None
+    provider: str = "Binance"; received_at: str = ""
+
+
+@dataclass(frozen=True)
+class CandleBatch:
+    provider: str; symbol: str; market: str; interval: str; start_time: int | None; end_time: int | None
+    candles: tuple[Candle, ...]; source_reference: dict[str, Any]; request_id: str; received_at: str
+
+
+@dataclass(frozen=True)
+class FeatureDefinition:
+    name: str; version: str; parameters: dict[str, Any]; input_requirements: str; warmup_period: int; implementation_reference: str
+
+
+@dataclass(frozen=True)
+class FeatureSet:
+    feature_set_id: str; dataset_id: str; features: tuple[FeatureDefinition, ...]; generated_at: str; code_version: str; parameters_hash: str
+
+
+@dataclass(frozen=True)
+class MarketDatasetManifest:
+    dataset_id: str; provider: str; symbol: str; market: str; interval: str; start_time: int; end_time: int
+    candle_count: int; gap_count: int; storage_path: str; validation_status: str

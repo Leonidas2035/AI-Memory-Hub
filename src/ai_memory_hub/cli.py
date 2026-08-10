@@ -8,6 +8,7 @@ from ai_memory_hub.config import Settings
 from ai_memory_hub.service import MemoryService
 from ai_memory_hub.lifecycle import LifecycleService
 from ai_memory_hub.market_research import MarketResearchService
+from ai_memory_hub.market.structured import ParquetMarketStore
 
 
 def _service(args: argparse.Namespace) -> MemoryService:
@@ -33,7 +34,7 @@ def main() -> None:
     pshow = pp.add_parser("show"); pshow.add_argument("candidate_id")
     approve = pp.add_parser("approve"); approve.add_argument("candidate_id"); approve.add_argument("--semantic-id")
     context = sub.add_parser("context"); cp = context.add_subparsers(dest="context_command", required=True); build = cp.add_parser("build"); build.add_argument("project"); build.add_argument("query"); build.add_argument("--max-total-chars", type=int)
-    market = sub.add_parser("market"); mp = market.add_subparsers(dest="market_command", required=True); status = mp.add_parser("status"); status.add_argument("--provider", default="TickerSage"); observations = mp.add_parser("observations"); observations.add_argument("query", nargs="?", default="market"); observations.add_argument("--project", default="TradingResearch")
+    market = sub.add_parser("market"); mp = market.add_subparsers(dest="market_command", required=True); status = mp.add_parser("status"); status.add_argument("--provider", default="TickerSage"); observations = mp.add_parser("observations"); observations.add_argument("query", nargs="?", default="market"); observations.add_argument("--project", default="TradingResearch"); datasets=mp.add_parser("datasets"); datasets.add_argument("query",nargs="?",default="dataset"); datasets.add_argument("--project",default="TradingResearch"); validate=mp.add_parser("validate"); validate.add_argument("provider"); validate.add_argument("market_type"); validate.add_argument("symbol"); validate.add_argument("interval")
     research = sub.add_parser("research"); rp = research.add_subparsers(dest="research_command", required=True); rlist = rp.add_parser("list"); rlist.add_argument("query", nargs="?", default="market"); rlist.add_argument("--project", default="TradingResearch"); rshow = rp.add_parser("show"); rshow.add_argument("id")
     hypothesis = sub.add_parser("hypothesis"); hp = hypothesis.add_subparsers(dest="hypothesis_command", required=True); hlist = hp.add_parser("list"); hlist.add_argument("query", nargs="?", default="hypothesis"); hlist.add_argument("--project", default="TradingResearch")
     args = parser.parse_args(); service = _service(args); lifecycle = LifecycleService(service); market_service = MarketResearchService(service)
@@ -58,7 +59,10 @@ def main() -> None:
         elif args.promotion_command == "show": result = lifecycle.promotion_review(args.candidate_id)
         else: result = lifecycle.promotion_apply(args.candidate_id, semantic_id=args.semantic_id, approve=True)
     elif args.command == "context": result = lifecycle.build_context_bundle(args.project, args.query, {"max_total_chars": args.max_total_chars} if args.max_total_chars else None)
-    elif args.command == "market": result = market_service.market_provider_status(args.provider) if args.market_command == "status" else service.search_memory(args.query, args.project, ["research"])
+    elif args.command == "market":
+        if args.market_command == "status": result = market_service.market_provider_status(args.provider)
+        elif args.market_command == "validate": result = ParquetMarketStore(service.settings.vault_path / "data/market").validate_dataset(args.provider,args.market_type,args.symbol,args.interval)
+        else: result = service.search_memory(args.query, args.project, ["research"])
     elif args.command == "research": result = service.get(args.id) if args.research_command == "show" else service.search_memory(args.query, args.project, ["research"])
     elif args.command == "hypothesis": result = [item for item in service.search_memory(args.query, args.project, ["research"]) if "hypothesis" in item["title"].casefold()]
     else: result = service.get(f"PRJ-{args.project.upper().replace('-', '')}")

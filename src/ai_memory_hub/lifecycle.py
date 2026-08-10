@@ -7,11 +7,14 @@ canonical, reviewable history.
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import asdict
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
+
+import fcntl
 
 from ai_memory_hub.models.records import CodexWorkSession, ProjectStateDelta, PromotionCandidate, ValidationError
 from ai_memory_hub.service import MemoryService
@@ -73,6 +76,8 @@ class LifecycleService:
         self.memory, self.promotion_policy = memory, promotion_policy
         self.significance_threshold = significance_threshold
         self.runtime = memory.settings.vault_path / ".runtime" / "short-term" / "sessions"
+        self._allocation_lock = memory.settings.vault_path / ".runtime" / "session-allocation.lock"
+        self._session_registry_id = "ENT-SESSION-ID-REGISTRY"
 
     def _session_path(self, session_id: str) -> Path:
         if not re.fullmatch(r"SES-\d{8}-\d{3,}", session_id):
@@ -84,6 +89,53 @@ class LifecycleService:
         pattern = re.compile(rf"^{re.escape(prefix)}-{day}-(\d+)(?:\.[^.]+)?$", re.IGNORECASE)
         matches = [int(m.group(1)) for path in directory.rglob("*") if (m := pattern.match(path.name))]
         return f"{prefix}-{day}-{max(matches, default=0) + 1:03d}"
+
+    def _known_session_ids(self) -> set[str]:
+        """Read both active runtime state and durable Markdown provenance/reservations."""
+        pattern = re.compile(r"\bSES-\d{8}-\d{3,}\b", re.IGNORECASE)
+        found: set[str] = set()
+        for root in (self.runtime, self.memory.settings.vault_path / "memory"):
+            if not root.exists():
+                continue
+            for path in root.rglob("*"):
+                if not path.is_file() or path.suffix not in {".json", ".md"}:
+                    continue
+                try:
+                    found.update(match.group(0).upper() for match in pattern.finditer(path.read_text(encoding="utf-8")))
+                except OSError:
+                    continue
+        return found
+
+    def _reserve_session_id(self) -> str:
+        """Atomically reserve a globally unique session ID in canonical Markdown.
+
+        The lock serializes local processes.  The registry persists reservations
+        across restarts and a scan of durable episode provenance protects legacy
+        vaults that predate the registry.
+        """
+        self._allocation_lock.parent.mkdir(parents=True, exist_ok=True)
+        with self._allocation_lock.open("a+", encoding="utf-8") as handle:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                day = datetime.now(timezone.utc).strftime("%Y%m%d")
+                pattern = re.compile(rf"^SES-{day}-(\d{{3,}})$")
+                known = self._known_session_ids()
+                existing = [int(match.group(1)) for value in known if (match := pattern.match(value))]
+                number = max(existing, default=0) + 1
+                session_id = f"SES-{day}-{number:03d}"
+                while session_id in known:
+                    number += 1
+                    session_id = f"SES-{day}-{number:03d}"
+                registry = self.memory.get(self._session_registry_id)
+                entry = f"- {session_id} — reserved {_utcnow()}"
+                if registry:
+                    self.memory.update(self._session_registry_id, body=registry["body"].rstrip() + "\n" + entry)
+                else:
+                    metadata = {"source_type": "allocator", "source_agent": "ai-memory-hub", "source_reference": "session-lifecycle", "author": "ai-memory-hub", "confidence": 1.0, "verification_status": "verified", "project": "AI-Memory-Hub", "tags": ["session", "registry"]}
+                    self.memory.create_typed("entity", self._session_registry_id, "Session ID Registry", "# Reservations\n\n" + entry, metadata)
+                return session_id
+            finally:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
     def _save(self, session: CodexWorkSession) -> None:
         self.runtime.mkdir(parents=True, exist_ok=True)
@@ -97,7 +149,7 @@ class LifecycleService:
 
     def session_start(self, project: str, objective: str, agent: str = "codex", metadata: dict[str, Any] | None = None,
                       external_session_reference: str | None = None, model: str | None = None) -> dict[str, Any]:
-        session = CodexWorkSession(self._next_id("SES", self.runtime), project, redact(objective), agent, redact(external_session_reference), redact(model), redact(metadata or {}), _utcnow())
+        session = CodexWorkSession(self._reserve_session_id(), project, redact(objective), agent, redact(external_session_reference), redact(model), redact(metadata or {}), _utcnow())
         self._save(session)
         return asdict(session)
 

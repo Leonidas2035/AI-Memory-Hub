@@ -1,5 +1,8 @@
 from pathlib import Path
 import asyncio
+import multiprocessing
+import shutil
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -13,6 +16,11 @@ from ai_memory_hub.service import MemoryService
 def services(tmp_path: Path):
     memory = MemoryService(Settings(tmp_path, tmp_path / ".runtime/index/db.sqlite3"))
     return memory, LifecycleService(memory)
+
+
+def _allocate_in_process(vault: str, queue) -> None:
+    memory = MemoryService(Settings(Path(vault), Path(vault) / ".runtime/index/process.sqlite3"))
+    queue.put(LifecycleService(memory).session_start("TEST-PROJECT", "concurrent") ["session_id"])
 
 
 def session(lifecycle, project="TEST-PROJECT"):
@@ -34,6 +42,39 @@ def test_session_start_is_runtime_only_and_event_output_bounded_and_redacted(tmp
     assert "ghp_" not in item["event"]["data"]["command"]
     assert len(item["event"]["data"]["details"]) <= 2_012
     assert lifecycle.session_get(ident)["commands_executed"][0]["exit_status"] == 0
+
+
+def test_session_ids_are_unique_across_restart_completed_and_legacy_ids(tmp_path):
+    memory, lifecycle = services(tmp_path)
+    first = session(lifecycle)
+    lifecycle.session_complete(first, force_episode=True)
+    shutil.rmtree(tmp_path / ".runtime")  # Simulate disposable runtime loss/restart.
+    _, restarted = services(tmp_path)
+    second = session(restarted)
+    assert first != second and second.endswith("-002")
+    memory.create_typed("entity", "ENT-LEGACY-SESSION", "Legacy session", "Legacy provenance: SES-20990101-009", semantic_meta())
+    assert session(restarted).startswith("SES-")
+
+
+def test_session_id_allocation_is_thread_and_process_safe(tmp_path):
+    _, lifecycle = services(tmp_path)
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        thread_ids = list(executor.map(lambda _: session(lifecycle), range(8)))
+    assert len(thread_ids) == len(set(thread_ids)) == 8
+    queue = multiprocessing.Queue()
+    processes = [multiprocessing.Process(target=_allocate_in_process, args=(str(tmp_path), queue)) for _ in range(4)]
+    for process in processes: process.start()
+    for process in processes: process.join(timeout=10); assert process.exitcode == 0
+    process_ids = [queue.get(timeout=2) for _ in processes]
+    assert len(process_ids) == len(set(process_ids)) == 4
+    assert not set(thread_ids) & set(process_ids)
+
+
+def test_session_allocator_reservation_is_visible_immediately(tmp_path):
+    memory, lifecycle = services(tmp_path)
+    ident = session(lifecycle)
+    registry = memory.get("ENT-SESSION-ID-REGISTRY")
+    assert registry and ident in registry["body"] and lifecycle.session_get(ident)["session_id"] == ident
 
 
 def test_trivial_session_remains_transient(tmp_path):

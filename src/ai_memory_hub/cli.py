@@ -25,7 +25,7 @@ def main() -> None:
     memory = sub.add_parser("memory"); memory_sub = memory.add_subparsers(dest="memory_command", required=True); show = memory_sub.add_parser("show"); show.add_argument("id")
     project = sub.add_parser("project"); ps = project.add_subparsers(dest="project_command", required=True); state = ps.add_parser("state"); state.add_argument("project")
     session = sub.add_parser("session"); ss = session.add_subparsers(dest="session_command", required=True)
-    start = ss.add_parser("start"); start.add_argument("project"); start.add_argument("objective"); start.add_argument("--external-session-reference"); start.add_argument("--model")
+    start = ss.add_parser("start"); start.add_argument("project"); start.add_argument("objective"); start.add_argument("--external-session-reference"); start.add_argument("--model"); start.add_argument("--agent", default="codex")
     show = ss.add_parser("show"); show.add_argument("session_id")
     complete = ss.add_parser("complete"); complete.add_argument("session_id"); complete.add_argument("--force-episode", action="store_true")
     event = ss.add_parser("event"); event.add_argument("session_id"); event.add_argument("event_type"); event.add_argument("data", help="JSON object")
@@ -50,7 +50,7 @@ def main() -> None:
     elif args.command == "search": result = service.search_memory(args.query, args.project, args.types, args.tags)
     elif args.command == "memory": result = service.get(args.id)
     elif args.command == "session":
-        if args.session_command == "start": result = lifecycle.session_start(args.project, args.objective, external_session_reference=args.external_session_reference, model=args.model)
+        if args.session_command == "start": result = lifecycle.session_start(args.project, args.objective, agent=args.agent, external_session_reference=args.external_session_reference, model=args.model)
         elif args.session_command == "show": result = lifecycle.session_get(args.session_id)
         elif args.session_command == "event": result = lifecycle.session_record_event(args.session_id, args.event_type, json.loads(args.data))
         else: result = lifecycle.session_complete(args.session_id, force_episode=args.force_episode)

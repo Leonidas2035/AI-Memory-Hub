@@ -1,0 +1,6 @@
+# Project-scoped MCP configuration. Copy selected entries to .codex/config.toml.
+# Requires: pip install -e '.[mcp]'
+[mcp_servers.ai-memory-hub]
+command = "ai-memory-hub-mcp"
+args = []
+env = { AI_MEMORY_VAULT_PATH = "." }

@@ -1,0 +1,1 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["id","type","created","updated","source_type","source_agent","source_reference","author","confidence","verification_status"],"properties":{"id":{"type":"string"},"type":{"enum":["episodic","semantic","decision","task","project-state","research","entity"]},"confidence":{"type":"number"}}}

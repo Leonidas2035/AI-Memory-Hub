@@ -7,7 +7,19 @@ from pathlib import Path
 from typing import Iterable
 
 from ai_memory_hub.models.records import SearchResult
+from ai_memory_hub.models.records import MemoryRecord
 from ai_memory_hub.storage.markdown import MarkdownStore
+
+
+def normalize_fts_literal_query(query: str) -> str:
+    """Encode ordinary user text as one literal FTS5 phrase.
+
+    The public search API is not an FTS query-language endpoint. Quoting the
+    normalized text prevents punctuation such as ``-``, ``:``, quotes, and
+    parentheses from being interpreted as FTS5 syntax.
+    """
+    literal = " ".join(query.split())
+    return '"' + literal.replace('"', '""') + '"' if literal else ""
 
 
 class SQLiteIndex:
@@ -21,30 +33,62 @@ class SQLiteIndex:
         connection.row_factory = sqlite3.Row
         return connection
 
+    @staticmethod
+    def _create_schema(con: sqlite3.Connection) -> None:
+        con.executescript("""
+        CREATE TABLE IF NOT EXISTS records (
+          id TEXT PRIMARY KEY, path TEXT NOT NULL, title TEXT NOT NULL, type TEXT NOT NULL,
+          project TEXT, tags TEXT NOT NULL, updated TEXT NOT NULL, metadata TEXT NOT NULL, body TEXT NOT NULL
+        );
+        CREATE VIRTUAL TABLE IF NOT EXISTS records_fts USING fts5(id, title, body, metadata_text);
+        """)
+
+    @staticmethod
+    def _metadata_text(record: MemoryRecord) -> str:
+        metadata = record.metadata
+        return " ".join(str(value) for value in (
+            metadata.get("project", ""), metadata.get("status", ""),
+            " ".join(map(str, metadata.get("tags", []))),
+        ) if value)
+
+    @staticmethod
+    def _insert_record(con: sqlite3.Connection, record: MemoryRecord) -> None:
+        metadata = record.metadata
+        con.execute("INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (
+            record.id, record.path, record.title, record.type, metadata.get("project"),
+            json.dumps(metadata.get("tags", []), ensure_ascii=False, default=str), str(metadata.get("updated", "")),
+            json.dumps(metadata, ensure_ascii=False, default=str), record.body,
+        ))
+        con.execute("INSERT INTO records_fts VALUES (?, ?, ?, ?)",
+                    (record.id, record.title, record.body, SQLiteIndex._metadata_text(record)))
+
+    def upsert(self, record: MemoryRecord, store: MarkdownStore) -> None:
+        """Synchronize one durable write into the rebuildable lexical index."""
+        if self.path.exists():
+            with self.connection() as con:
+                columns = [row[1] for row in con.execute("PRAGMA table_info(records_fts)")]
+            if columns != ["id", "title", "body", "metadata_text"]:
+                self.rebuild(store)
+        with self.connection() as con:
+            self._create_schema(con)
+            con.execute("DELETE FROM records_fts WHERE id = ?", (record.id,))
+            con.execute("DELETE FROM records WHERE id = ?", (record.id,))
+            self._insert_record(con, record)
+
     def rebuild(self, store: MarkdownStore) -> int:
         with self.connection() as con:
             con.executescript("""
             DROP TABLE IF EXISTS records;
             DROP TABLE IF EXISTS records_fts;
-            CREATE TABLE records (
-              id TEXT PRIMARY KEY, path TEXT NOT NULL, title TEXT NOT NULL, type TEXT NOT NULL,
-              project TEXT, tags TEXT NOT NULL, updated TEXT NOT NULL, metadata TEXT NOT NULL, body TEXT NOT NULL
-            );
-            CREATE VIRTUAL TABLE records_fts USING fts5(id UNINDEXED, title, body);
             """)
+            self._create_schema(con)
             count = 0
             for file_path in store.iter_markdown_files():
                 try:
                     record = store.parse(file_path.relative_to(store.vault))
                 except Exception:
                     continue
-                metadata = record.metadata
-                con.execute("INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (
-                    record.id, record.path, record.title, record.type, metadata.get("project"),
-                    json.dumps(metadata.get("tags", []), ensure_ascii=False, default=str), str(metadata.get("updated", "")),
-                    json.dumps(metadata, ensure_ascii=False, default=str), record.body,
-                ))
-                con.execute("INSERT INTO records_fts VALUES (?, ?, ?)", (record.id, record.title, record.body))
+                self._insert_record(con, record)
                 count += 1
         return count
 
@@ -57,8 +101,7 @@ class SQLiteIndex:
             clauses.append("r.project = ?"); values.append(project)
         if memory_types:
             types = list(memory_types); clauses.append("r.type IN (%s)" % ",".join("?" * len(types))); values.extend(types)
-        # FTS syntax is intentionally tokenized to avoid operator injection/errors.
-        terms = " ".join(part for part in query.replace('"', " ").split() if part)
+        terms = normalize_fts_literal_query(query)
         if not terms:
             return []
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""

@@ -10,39 +10,32 @@ author: codex
 confidence: 0.9
 verification_status: verified
 project: AI-Memory-Hub
-tags: [project-state]
+tags:
+- project-state
 ---
 
 # Current State
 
 ## Status
 
-Local Markdown/SQLite MVP implemented and functionally verified.
+MCP-enabled Markdown/SQLite MVP is implemented and search behavior is verified locally.
 
 ## Implemented
 
-Markdown-first storage, provenance validation, atomic writes, duplicate prevention, SQLite FTS index, CLI, templates, schemas, guarded optional MCP server, TickerSage unavailable adapter, and documentation are implemented.
+Markdown-first storage, provenance validation, atomic writes, SQLite FTS index, CLI, templates, schemas, MCP server with SDK 2.x compatibility fallback, and literal safe search are implemented. Successful writes update the lexical index incrementally for read-after-write search consistency.
 
-## In progress
+## Latest verification
 
-Optional MCP SDK installation and live Codex connection verification.
+2026-08-10: 11 pytest tests passed; health and vault validation passed; index rebuild and CLI searches for the MCP smoke-test title and AI-Memory-Hub passed; MCP server initialization and temporary-vault create/search/update/get integration passed.
 
-## Known issues
+## Git
 
-The environment lacks `pip`, pytest, and the optional MCP SDK. Remote MCP is intentionally not deployed.
+Local implementation commit e1bc146 and remote initial commit 98ff534 were reconciled through a normal merge without rewriting history.
 
-## Blockers
+## Known issue
 
-Live TickerSage needs a verified endpoint and contract. Live Codex MCP needs the optional SDK installed.
-
-## Latest decisions
-
-DEC-0001 through DEC-0006.
+An already-running external MCP process must be restarted or reloaded to use the updated code; newly started MCP servers are verified.
 
 ## Next actions
 
-Install project extras in a Python environment with pip, run pytest, and configure project-local Codex MCP.
-
-## Last verified
-
-2026-08-10 (bootstrap, validation, index rebuild, and functional temporary-vault checks).
+Push the validated merge and search hardening changes to origin/main.

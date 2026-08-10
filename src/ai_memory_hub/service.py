@@ -34,6 +34,7 @@ class MemoryService:
     def create(self, relative_path: str, metadata: dict[str, Any], title: str, body: str) -> dict[str, Any]:
         record = MemoryRecord.create(metadata, title, body)
         written = self.store.write(relative_path, record)
+        self.index.upsert(written, self.store)
         return {"id": written.id, "path": written.path}
 
     def update(self, memory_id: str, metadata: dict[str, Any] | None = None, title: str | None = None, body: str | None = None) -> dict[str, Any]:
@@ -43,6 +44,7 @@ class MemoryService:
         new_metadata = dict(old.metadata); new_metadata.update(metadata or {}); new_metadata["id"] = memory_id; new_metadata["updated"] = now_date()
         record = MemoryRecord.create(new_metadata, title if title is not None else old.title, body if body is not None else old.body)
         written = self.store.write(old.path or "", record, allow_existing_id_at=old.path)
+        self.index.upsert(written, self.store)
         return {"id": written.id, "path": written.path}
 
     def create_typed(self, record_type: str, memory_id: str, title: str, body: str, metadata: dict[str, Any]) -> dict[str, Any]:

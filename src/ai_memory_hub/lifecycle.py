@@ -287,13 +287,13 @@ class LifecycleService:
             elif not isinstance(value, list) or not all(isinstance(item, str) and item.strip() for item in value):
                 raise ValidationError(f"invalid project-state delta field: {name}")
 
-    def apply_project_state_delta(self, project: str, delta: ProjectStateDelta) -> dict[str, Any]:
+    def apply_project_state_delta(self, project: str, delta: ProjectStateDelta, *, source_agent: str = "codex") -> dict[str, Any]:
         self.validate_project_state_delta(delta)
         state_id = f"PRJ-{_slug(project)}"
         state = self.memory.get(state_id)
         if not state:
             metadata = {"id": state_id, "type": "project-state", "created": _today(), "updated": _today(), "source_type": "episode",
-                        "source_agent": "codex", "source_reference": "session-lifecycle", "author": "codex", "confidence": 0.8,
+                        "source_agent": source_agent, "source_reference": "session-lifecycle", "author": source_agent, "confidence": 0.8,
                         "verification_status": "verified", "project": project, "tags": ["project-state"]}
             self.memory.create(f"memory/project-state/{project}/current-state.md", metadata, "Current State", "## Implemented\n\n- No verified implementation recorded yet.\n")
             state = self.memory.get(state_id)
@@ -310,7 +310,7 @@ class LifecycleService:
         body = self._replace_section(body, "Next Actions", delta.next_actions)
         if delta.last_verified:
             body = self._replace_section(body, "Last Verified", [delta.last_verified], limit=1)
-        return self.memory.update(state_id, metadata={"source_reference": "session-lifecycle"}, body=body)
+        return self.memory.update(state_id, metadata={"source_reference": "session-lifecycle", "source_agent": source_agent, "author": source_agent}, body=body)
 
     def session_complete(self, session_id: str, *, status: str = "completed", force_episode: bool = False,
                          generate_candidates: bool = True, sync_project_state: bool = True) -> dict[str, Any]:
@@ -331,7 +331,7 @@ class LifecycleService:
         candidates = [self._candidate(episode_id, session, event) for event in session.events if event["type"] in {"decision", "note"}] if generate_candidates and self.promotion_policy != "disabled" else []
         candidates = [candidate for candidate in candidates if candidate]
         delta = self.generate_project_state_delta(session, episode_id)
-        state = self.apply_project_state_delta(session.project, delta) if sync_project_state else None
+        state = self.apply_project_state_delta(session.project, delta, source_agent=session.agent) if sync_project_state else None
         return {"session": asdict(session), "episode": self.memory.get(episode_id), "project_state": state, "project_state_delta": asdict(delta), "candidates": candidates}
 
     def list_candidates(self, project: str | None = None) -> list[dict[str, Any]]:

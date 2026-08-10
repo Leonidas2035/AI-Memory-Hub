@@ -5,7 +5,7 @@ created: '2026-08-10'
 updated: '2026-08-10'
 source_type: repository
 source_agent: codex
-source_reference: EP-20260810-002
+source_reference: session-lifecycle
 author: codex
 confidence: 0.9
 verification_status: verified
@@ -22,7 +22,9 @@ MCP-enabled Markdown/SQLite MVP is implemented and search behavior is verified l
 
 ## Implemented
 
-Markdown-first storage, provenance validation, atomic writes, SQLite FTS index, CLI, templates, schemas, MCP server with SDK 2.x compatibility fallback, and literal safe search are implemented. Successful writes update the lexical index incrementally for read-after-write search consistency.
+- Added typed session, promotion, project-state delta, context bundle, redaction, and lifecycle services (EP-20260810-004)
+- Added cohesive lifecycle, promotion, preview, and context MCP tools (EP-20260810-004)
+- Added session, promotion, and context CLI commands (EP-20260810-004)
 
 ## Latest verification
 
@@ -39,3 +41,22 @@ An already-running external MCP process must be restarted or reloaded to use the
 ## Next actions
 
 Push the validated merge and search hardening changes to origin/main.
+
+## Latest Decisions
+
+- DEC-0008: Session to episode lifecycle
+- DEC-0009: Semantic promotion remains conservative
+- DEC-0010: Project state is synchronized from validated session deltas
+
+## Next Actions
+
+- Restart Codex to load the freshly installed MCP server code, then begin the TickerSage stage.
+
+## Last Verified
+
+- 2026-08-10
+
+## Latest Verification
+
+- python -m pytest: 17 passed / 0 failed
+- fresh MCP stdio client test: session lifecycle completed against a newly launched MCP server

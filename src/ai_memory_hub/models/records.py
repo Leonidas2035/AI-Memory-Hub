@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
-ALLOWED_TYPES = {"short-term", "episodic", "semantic", "decision", "task", "project-state", "research", "entity"}
+ALLOWED_TYPES = {"short-term", "episodic", "semantic", "decision", "task", "project-state", "research", "entity", "promotion-candidate"}
 KNOWLEDGE_TYPES = {"verified_fact", "decision", "assumption", "hypothesis", "inference", "deprecated_knowledge"}
 TASK_STATUSES = {"backlog", "ready", "active", "blocked", "review", "done", "cancelled"}
 
@@ -74,3 +74,64 @@ class SearchResult:
     snippet: str
     updated: str
     provenance: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class CodexWorkSession:
+    """Observable work only; this deliberately has no reasoning/CoT field."""
+    session_id: str
+    project: str
+    objective: str
+    agent: str = "codex"
+    external_session_reference: str | None = None
+    model: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+    started_at: str = ""
+    completed_at: str | None = None
+    status: str = "active"
+    events: list[dict[str, Any]] = field(default_factory=list)
+    files_examined: list[str] = field(default_factory=list)
+    files_modified: list[str] = field(default_factory=list)
+    commands_executed: list[dict[str, Any]] = field(default_factory=list)
+    tests_executed: list[dict[str, Any]] = field(default_factory=list)
+    test_results: list[dict[str, Any]] = field(default_factory=list)
+    decisions_made: list[str] = field(default_factory=list)
+    errors_encountered: list[str] = field(default_factory=list)
+    blockers: list[str] = field(default_factory=list)
+    tasks_created: list[str] = field(default_factory=list)
+    tasks_completed: list[str] = field(default_factory=list)
+    resulting_commits: list[str] = field(default_factory=list)
+    resulting_branch: str | None = None
+    remote_push_status: list[str] = field(default_factory=list)
+    unresolved_questions: list[str] = field(default_factory=list)
+    next_recommended_actions: list[str] = field(default_factory=list)
+
+
+@dataclass
+class PromotionCandidate:
+    candidate_id: str
+    source_episode: str
+    statement: str
+    knowledge_type: str
+    confidence: float
+    verification_status: str
+    evidence: list[str] = field(default_factory=list)
+    projects: list[str] = field(default_factory=list)
+    tags: list[str] = field(default_factory=list)
+    status: str = "pending"
+    conflicts_with: list[str] = field(default_factory=list)
+
+
+@dataclass
+class ProjectStateDelta:
+    implemented_add: list[str] = field(default_factory=list)
+    implemented_remove: list[str] = field(default_factory=list)
+    in_progress_add: list[str] = field(default_factory=list)
+    known_issues_add: list[str] = field(default_factory=list)
+    known_issues_resolve: list[str] = field(default_factory=list)
+    blockers_add: list[str] = field(default_factory=list)
+    blockers_resolve: list[str] = field(default_factory=list)
+    decisions_add: list[str] = field(default_factory=list)
+    latest_verification: list[str] = field(default_factory=list)
+    next_actions: list[str] = field(default_factory=list)
+    last_verified: str | None = None

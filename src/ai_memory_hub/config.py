@@ -17,6 +17,8 @@ class Settings:
     recency_weight: float = 0.10
     project_weight: float = 0.20
     type_weights: dict[str, float] | None = None
+    promotion_policy: str = "manual"
+    session_significance_threshold: int = 1
 
     @classmethod
     def from_env(cls, vault_path: str | Path | None = None) -> "Settings":
@@ -25,4 +27,4 @@ class Settings:
         index = Path(configured)
         if not index.is_absolute():
             index = vault / index
-        return cls(vault, index, os.getenv("AI_MEMORY_LOG_LEVEL", "INFO"), type_weights={"semantic": .15, "decision": .12, "project-state": .10, "episodic": .05, "task": .05})
+        return cls(vault, index, os.getenv("AI_MEMORY_LOG_LEVEL", "INFO"), type_weights={"semantic": .15, "decision": .12, "project-state": .10, "episodic": .05, "task": .05}, promotion_policy=os.getenv("AI_MEMORY_PROMOTION_POLICY", "manual"), session_significance_threshold=int(os.getenv("AI_MEMORY_SESSION_SIGNIFICANCE_THRESHOLD", "1")))

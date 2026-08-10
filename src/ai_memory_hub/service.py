@@ -8,7 +8,7 @@ from ai_memory_hub.models.records import MemoryRecord, ValidationError, now_date
 from ai_memory_hub.search.sqlite_index import SQLiteIndex
 from ai_memory_hub.storage.markdown import MarkdownStore
 
-TYPE_DIRECTORIES = {"episodic": "memory/episodic", "semantic": "memory/semantic", "decision": "memory/decisions", "task": "memory/tasks", "project-state": "memory/project-state", "research": "memory/research", "entity": "memory/entities", "short-term": ".runtime/short-term"}
+TYPE_DIRECTORIES = {"episodic": "memory/episodic", "semantic": "memory/semantic", "decision": "memory/decisions", "task": "memory/tasks", "project-state": "memory/project-state", "research": "memory/research", "entity": "memory/entities", "promotion-candidate": "memory/promotions", "short-term": ".runtime/short-term"}
 
 
 class MemoryService:

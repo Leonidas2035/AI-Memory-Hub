@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ai_memory_hub.config import Settings
 from ai_memory_hub.service import MemoryService
+from ai_memory_hub.lifecycle import LifecycleService
 
 
 def _service(args: argparse.Namespace) -> MemoryService:
@@ -21,7 +22,17 @@ def main() -> None:
     search = sub.add_parser("search"); search.add_argument("query"); search.add_argument("--project"); search.add_argument("--type", action="append", dest="types"); search.add_argument("--tag", action="append", dest="tags")
     memory = sub.add_parser("memory"); memory_sub = memory.add_subparsers(dest="memory_command", required=True); show = memory_sub.add_parser("show"); show.add_argument("id")
     project = sub.add_parser("project"); ps = project.add_subparsers(dest="project_command", required=True); state = ps.add_parser("state"); state.add_argument("project")
-    args = parser.parse_args(); service = _service(args)
+    session = sub.add_parser("session"); ss = session.add_subparsers(dest="session_command", required=True)
+    start = ss.add_parser("start"); start.add_argument("project"); start.add_argument("objective"); start.add_argument("--external-session-reference"); start.add_argument("--model")
+    show = ss.add_parser("show"); show.add_argument("session_id")
+    complete = ss.add_parser("complete"); complete.add_argument("session_id"); complete.add_argument("--force-episode", action="store_true")
+    event = ss.add_parser("event"); event.add_argument("session_id"); event.add_argument("event_type"); event.add_argument("data", help="JSON object")
+    promotion = sub.add_parser("promotion"); pp = promotion.add_subparsers(dest="promotion_command", required=True)
+    listing = pp.add_parser("list"); listing.add_argument("--project")
+    pshow = pp.add_parser("show"); pshow.add_argument("candidate_id")
+    approve = pp.add_parser("approve"); approve.add_argument("candidate_id"); approve.add_argument("--semantic-id")
+    context = sub.add_parser("context"); cp = context.add_subparsers(dest="context_command", required=True); build = cp.add_parser("build"); build.add_argument("project"); build.add_argument("query"); build.add_argument("--max-total-chars", type=int)
+    args = parser.parse_args(); service = _service(args); lifecycle = LifecycleService(service)
     if args.command == "health": result = service.health()
     elif args.command == "validate":
         failures=[]; count=0
@@ -33,6 +44,16 @@ def main() -> None:
     elif args.command == "index": result = service.reindex()
     elif args.command == "search": result = service.search_memory(args.query, args.project, args.types, args.tags)
     elif args.command == "memory": result = service.get(args.id)
+    elif args.command == "session":
+        if args.session_command == "start": result = lifecycle.session_start(args.project, args.objective, external_session_reference=args.external_session_reference, model=args.model)
+        elif args.session_command == "show": result = lifecycle.session_get(args.session_id)
+        elif args.session_command == "event": result = lifecycle.session_record_event(args.session_id, args.event_type, json.loads(args.data))
+        else: result = lifecycle.session_complete(args.session_id, force_episode=args.force_episode)
+    elif args.command == "promotion":
+        if args.promotion_command == "list": result = lifecycle.list_candidates(args.project)
+        elif args.promotion_command == "show": result = lifecycle.promotion_review(args.candidate_id)
+        else: result = lifecycle.promotion_apply(args.candidate_id, semantic_id=args.semantic_id, approve=True)
+    elif args.command == "context": result = lifecycle.build_context_bundle(args.project, args.query, {"max_total_chars": args.max_total_chars} if args.max_total_chars else None)
     else: result = service.get(f"PRJ-{args.project.upper().replace('-', '')}")
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
 

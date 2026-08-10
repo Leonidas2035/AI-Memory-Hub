@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from ai_memory_hub.service import MemoryService
+from ai_memory_hub.lifecycle import LifecycleService
 
 
 def create_server(service: MemoryService | None = None):
@@ -17,6 +18,7 @@ def create_server(service: MemoryService | None = None):
         except ImportError as exc:
             raise RuntimeError("MCP support is optional; install with `pip install -e '.[mcp]'`") from exc
     service = service or MemoryService()
+    lifecycle = LifecycleService(service)
     app = FastMCP("ai-memory-hub")
 
     @app.tool()
@@ -67,6 +69,37 @@ def create_server(service: MemoryService | None = None):
         if not source: raise ValueError("source memory not found")
         metadata.setdefault("sources", [memory_id]); metadata.setdefault("related_memory", [memory_id])
         return typed("semantic", semantic_id, title, body, metadata)
+    @app.tool()
+    def session_start(project: str, objective: str, agent: str = "codex", metadata: dict[str, Any] | None = None,
+                      external_session_reference: str | None = None, model: str | None = None) -> dict[str, Any]:
+        return lifecycle.session_start(project, objective, agent, metadata, external_session_reference, model)
+    @app.tool()
+    def session_record_event(session_id: str, event_type: str, data: dict[str, Any]) -> dict[str, Any]:
+        return lifecycle.session_record_event(session_id, event_type, data)
+    @app.tool()
+    def session_get(session_id: str) -> dict[str, Any]:
+        return lifecycle.session_get(session_id)
+    @app.tool()
+    def session_complete(session_id: str, status: str = "completed", force_episode: bool = False,
+                         generate_candidates: bool = True, sync_project_state: bool = True) -> dict[str, Any]:
+        return lifecycle.session_complete(session_id, status=status, force_episode=force_episode,
+                                          generate_candidates=generate_candidates, sync_project_state=sync_project_state)
+    @app.tool()
+    def promotion_candidates(project: str | None = None) -> list[dict[str, Any]]:
+        return lifecycle.list_candidates(project)
+    @app.tool()
+    def promotion_review(candidate_id: str) -> dict[str, Any]:
+        return lifecycle.promotion_review(candidate_id)
+    @app.tool()
+    def promotion_apply(candidate_id: str, semantic_id: str | None = None, approve: bool = False) -> dict[str, Any]:
+        return lifecycle.promotion_apply(candidate_id, semantic_id=semantic_id, approve=approve)
+    @app.tool()
+    def project_state_preview_update(session_id: str) -> dict[str, Any]:
+        session = lifecycle._load(session_id)
+        return {"session_id": session_id, "delta": lifecycle.generate_project_state_delta(session, "pending-episode").__dict__}
+    @app.tool()
+    def context_build(project: str, query: str, limits: dict[str, int] | None = None) -> dict[str, Any]:
+        return lifecycle.build_context_bundle(project, query, limits)
     return app
 
 

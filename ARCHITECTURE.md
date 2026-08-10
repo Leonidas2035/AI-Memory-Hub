@@ -19,6 +19,15 @@ Raw input → short-term context → episodic memory → validation → semantic
 
 Promotion records provenance and never turns an unverified claim into fact automatically.
 
+## Agent session lifecycle
+
+```text
+Codex session start → .runtime/short-term session JSON → selected observable events
+→ complete → episodic Markdown → validated project-state delta → pending promotion candidates
+```
+
+Runtime sessions are ignored by Git. Episodes are historical evidence; candidates are reviewed under the conservative `manual` policy before a semantic record is written. Deduplication uses documented lexical token Jaccard similarity (duplicate ≥0.72; possible conflict ≥0.45), never embeddings or automatic conflict resolution.
+
 ## Codex retrieval workflow
 
 ```text

@@ -1,4 +1,4 @@
-# AI-Memory-Hub
+## Session lifecycle
 
 AI-Memory-Hub is a local, Markdown-first shared memory layer for humans and AI agents. The repository root is an Obsidian vault; Git-versioned Markdown is canonical, while SQLite search indexes under `.runtime/` are disposable derived state.
 
@@ -47,3 +47,10 @@ See [SECURITY.md](SECURITY.md). Do not commit credentials. MCP SDK installation 
 ## Documentation
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), `docs/`, [AGENTS.md](AGENTS.md), and [IMPLEMENTATION_REPORT.md](IMPLEMENTATION_REPORT.md).
+# AI-Memory-Hub
+
+AI-Memory-Hub is a Markdown-first, Obsidian-compatible memory vault with a rebuildable SQLite FTS index and local MCP server.
+
+For substantial Codex work, use `aimemory session start PROJECT "objective"`, record concise observable events, and use `aimemory session complete SESSION_ID`. Completion creates a durable episode when significant, updates a compact project snapshot, and creates pending promotion candidates. Build a focused future-work briefing with `aimemory context build PROJECT "query"`.
+
+See [session memory](docs/session-memory.md), [promotion](docs/promotion.md), and [context retrieval](docs/context-retrieval.md).

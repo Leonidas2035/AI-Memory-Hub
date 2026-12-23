@@ -10,6 +10,9 @@ from ai_memory_hub.lifecycle import LifecycleService
 from ai_memory_hub.market_research import MarketResearchService
 from ai_memory_hub.market.structured import ParquetMarketStore
 from ai_memory_hub.policy_lint import PolicyLinter
+from ai_memory_hub.dream import DreamEngine
+from ai_memory_hub.handoff import HandoffManager
+from ai_memory_hub.snapshots import SnapshotManager
 
 
 def _service(args: argparse.Namespace) -> MemoryService:
@@ -27,6 +30,54 @@ def main() -> None:
     lint_parser.add_argument("--extra-memory-file", type=Path, action="append", default=[], help="optional read-only external memory file (repeatable)")
     lint_parser.add_argument("--strict-citations", action="store_true", help="treat missing primary source citations as blocking errors")
     lint_parser.add_argument("--json", action="store_true", dest="as_json", help="emit structured JSON output")
+    dream_parser = sub.add_parser("dream")
+    dream_parser.add_argument("--min-evidence", type=int, default=3)
+    dream_parser.add_argument("--stale-days", type=int, default=90)
+    dream_parser.add_argument("--dry-run", action="store_true")
+    dream_parser.add_argument("--json", action="store_true", dest="as_json")
+    mem_parser = sub.add_parser("mem")
+    mem_sub = mem_parser.add_subparsers(dest="mem_command", required=True)
+    mem_list = mem_sub.add_parser("list")
+    mem_list.add_argument("--status", choices=["proposed", "active", "rejected", "pinned"], default=None)
+    mem_list.add_argument("--json", action="store_true", dest="as_json")
+    mem_approve = mem_sub.add_parser("approve")
+    mem_approve.add_argument("candidate_id")
+    mem_approve.add_argument("--target-governance-patch", action="store_true")
+    mem_approve.add_argument("--json", action="store_true", dest="as_json")
+    mem_reject = mem_sub.add_parser("reject")
+    mem_reject.add_argument("candidate_id")
+    mem_reject.add_argument("--reason", required=True)
+    mem_reject.add_argument("--json", action="store_true", dest="as_json")
+    mem_pin = mem_sub.add_parser("pin")
+    mem_pin.add_argument("record_id")
+    mem_pin.add_argument("--json", action="store_true", dest="as_json")
+    mem_unpin = mem_sub.add_parser("unpin")
+    mem_unpin.add_argument("record_id")
+    mem_unpin.add_argument("--json", action="store_true", dest="as_json")
+    mem_rollback = mem_sub.add_parser("rollback")
+    mem_rollback.add_argument("snapshot_id")
+    mem_rollback.add_argument("--json", action="store_true", dest="as_json")
+    mem_verify = mem_sub.add_parser("verify-integrity")
+    mem_verify.add_argument("--json", action="store_true", dest="as_json")
+    handoff_parser = sub.add_parser("handoff")
+    handoff_sub = handoff_parser.add_subparsers(dest="handoff_command", required=True)
+    ho_create = handoff_sub.add_parser("create")
+    ho_create.add_argument("--owner", required=True)
+    ho_create.add_argument("--repo", required=True, dest="repo_name")
+    ho_create.add_argument("--branch", required=True, dest="active_branch")
+    ho_create.add_argument("--head-sha", required=True)
+    ho_create.add_argument("--next-slice", required=True)
+    ho_create.add_argument("--passing-tests", action="append", default=[])
+    ho_create.add_argument("--blocker", action="append", default=[], dest="open_blockers")
+    ho_create.add_argument("--do-not-touch", action="append", default=[])
+    ho_create.add_argument("--citation", action="append", default=[], dest="citations")
+    ho_create.add_argument("--json", action="store_true", dest="as_json")
+    ho_latest = handoff_sub.add_parser("latest")
+    ho_latest.add_argument("--repo", default=None, dest="repo_name")
+    ho_latest.add_argument("--json", action="store_true", dest="as_json")
+    ho_validate = handoff_sub.add_parser("validate")
+    ho_validate.add_argument("file_or_id")
+    ho_validate.add_argument("--json", action="store_true", dest="as_json")
     index = sub.add_parser("index"); index_sub = index.add_subparsers(dest="index_command", required=True); index_sub.add_parser("rebuild")
     search = sub.add_parser("search"); search.add_argument("query"); search.add_argument("--project"); search.add_argument("--type", action="append", dest="types"); search.add_argument("--tag", action="append", dest="tags")
     memory = sub.add_parser("memory"); memory_sub = memory.add_subparsers(dest="memory_command", required=True); show = memory_sub.add_parser("show"); show.add_argument("id")
@@ -86,6 +137,51 @@ def main() -> None:
         if report.status != "pass":
             raise SystemExit(1)
         return
+    elif args.command == "dream":
+        result = DreamEngine(service.settings.vault_path).run(
+            min_evidence=args.min_evidence,
+            stale_days=args.stale_days,
+            dry_run=args.dry_run,
+        )
+    elif args.command == "mem":
+        mgr = SnapshotManager(service.settings.vault_path)
+        if args.mem_command == "list":
+            result = mgr.list_records(status=args.status)
+        elif args.mem_command == "approve":
+            result = mgr.approve_candidate(args.candidate_id, target_governance_patch=args.target_governance_patch)
+        elif args.mem_command == "reject":
+            result = mgr.reject_candidate(args.candidate_id, reason=args.reason)
+        elif args.mem_command == "pin":
+            result = mgr.set_pinned(args.record_id, pinned=True)
+        elif args.mem_command == "unpin":
+            result = mgr.set_pinned(args.record_id, pinned=False)
+        elif args.mem_command == "rollback":
+            result = mgr.rollback(args.snapshot_id)
+        else:
+            report = mgr.verify_integrity()
+            result = report.to_dict()
+            print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+            if not report.valid:
+                raise SystemExit(1)
+            return
+    elif args.command == "handoff":
+        hm = HandoffManager(service.settings.vault_path)
+        if args.handoff_command == "create":
+            result = hm.create(
+                owner=args.owner,
+                repo_name=args.repo_name,
+                active_branch=args.active_branch,
+                head_sha=args.head_sha,
+                next_slice=args.next_slice,
+                passing_tests=args.passing_tests,
+                open_blockers=args.open_blockers,
+                do_not_touch=args.do_not_touch,
+                citations=args.citations,
+            )
+        elif args.handoff_command == "latest":
+            result = hm.latest(repo_name=args.repo_name)
+        else:
+            result = hm.validate(args.file_or_id)
     elif args.command == "index": result = service.reindex()
     elif args.command == "search": result = service.search_memory(args.query, args.project, args.types, args.tags)
     elif args.command == "memory": result = service.get(args.id)

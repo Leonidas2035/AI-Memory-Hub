@@ -9,14 +9,32 @@ from typing import Any
 import yaml
 
 from ai_memory_hub.models.records import MemoryRecord, ValidationError, validate_metadata
+from ai_memory_hub.privacy_boundary import BoundaryReport, DEFAULT_PRIVACY_BOUNDARY, PrivacyBoundary
 
 ALLOWED_ROOTS = ("memory", "inbox", "archive", ".runtime/short-term")
 SECRET_PATTERN = re.compile(r"(?i)(api[_-]?key|secret|password|token)\s*[:=]\s*['\"]?[A-Za-z0-9_\-]{16,}")
 
 
 class MarkdownStore:
-    def __init__(self, vault: Path):
+    def __init__(self, vault: Path, *, boundary: PrivacyBoundary | None = None):
         self.vault = vault.resolve()
+        self.boundary = boundary or DEFAULT_PRIVACY_BOUNDARY
+
+    def check_record_privacy(
+        self,
+        record: MemoryRecord,
+        *,
+        location: str | None = None,
+        strict_shared_boundary: bool | None = None,
+    ) -> BoundaryReport:
+        content = self.serialize(record)
+        project = record.metadata.get("project")
+        return self.boundary.check(
+            content,
+            location=location or record.path or record.id,
+            strict_shared_boundary=bool(strict_shared_boundary) if strict_shared_boundary is not None else False,
+            project=str(project) if project is not None else None,
+        )
 
     def resolve_safe(self, relative_path: str | Path, *, writable: bool = False) -> Path:
         path = (self.vault / relative_path).resolve()
@@ -76,8 +94,9 @@ class MarkdownStore:
 
     def write(self, relative_path: str | Path, record: MemoryRecord, *, allow_existing_id_at: str | None = None) -> MemoryRecord:
         target = self.resolve_safe(relative_path, writable=True)
-        if SECRET_PATTERN.search(self.serialize(record)):
-            raise ValidationError("secret-like content rejected")
+        report = self.check_record_privacy(record, location=str(relative_path))
+        if not report.allowed:
+            raise ValidationError(PrivacyBoundary.format_rejection_message(report))
         existing = self.find_by_id(record.id)
         if existing and existing.path != allow_existing_id_at:
             raise ValidationError(f"duplicate memory id: {record.id}")

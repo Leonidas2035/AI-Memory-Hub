@@ -9,6 +9,7 @@ from ai_memory_hub.service import MemoryService
 from ai_memory_hub.lifecycle import LifecycleService
 from ai_memory_hub.market_research import MarketResearchService
 from ai_memory_hub.market.structured import ParquetMarketStore
+from ai_memory_hub.policy_lint import PolicyLinter
 
 
 def _service(args: argparse.Namespace) -> MemoryService:
@@ -20,6 +21,12 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("health")
     sub.add_parser("validate")
+    lint_parser = sub.add_parser("lint")
+    lint_parser.add_argument("--rules-file", type=Path, default=None, help="optional read-only rules markdown file")
+    lint_parser.add_argument("--policy-file", type=Path, default=None, help="optional read-only execution policy YAML file")
+    lint_parser.add_argument("--extra-memory-file", type=Path, action="append", default=[], help="optional read-only external memory file (repeatable)")
+    lint_parser.add_argument("--strict-citations", action="store_true", help="treat missing primary source citations as blocking errors")
+    lint_parser.add_argument("--json", action="store_true", dest="as_json", help="emit structured JSON output")
     index = sub.add_parser("index"); index_sub = index.add_subparsers(dest="index_command", required=True); index_sub.add_parser("rebuild")
     search = sub.add_parser("search"); search.add_argument("query"); search.add_argument("--project"); search.add_argument("--type", action="append", dest="types"); search.add_argument("--tag", action="append", dest="tags")
     memory = sub.add_parser("memory"); memory_sub = memory.add_subparsers(dest="memory_command", required=True); show = memory_sub.add_parser("show"); show.add_argument("id")
@@ -42,10 +49,43 @@ def main() -> None:
     elif args.command == "validate":
         failures=[]; count=0
         for path in service.store.iter_markdown_files():
-            try: service.store.parse(path.relative_to(service.store.vault)); count += 1
+            rel = path.relative_to(service.store.vault)
+            try:
+                record = service.store.parse(rel)
+                report = service.store.check_record_privacy(record, location=rel.as_posix())
+                if not report.allowed:
+                    failures.append({"path": str(path), "error": service.store.boundary.format_rejection_message(report), "violations": [v.to_dict() for v in report.violations]})
+                else:
+                    count += 1
             except Exception as exc: failures.append({"path": str(path), "error": str(exc)})
         result={"valid": not failures, "records": count, "failures": failures}
         if failures: print(json.dumps(result, ensure_ascii=False, indent=2)); raise SystemExit(1)
+    elif args.command == "lint":
+        linter = PolicyLinter(service.settings.vault_path)
+        report = linter.lint(
+            rules_file=args.rules_file,
+            policy_file=args.policy_file,
+            extra_memory_files=args.extra_memory_file,
+            strict_citations=args.strict_citations,
+        )
+        result = report.to_dict()
+        if args.as_json:
+            print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        else:
+            s = result["summary"]
+            print(
+                f"status={result['status']} files_scanned={s['files_scanned']} "
+                f"privacy_violations={s['privacy_violations']} "
+                f"policy_conflicts={s['policy_conflicts']} "
+                f"citation_warnings={s['citation_warnings']}"
+            )
+            for conflict in result["policy_conflicts"]:
+                print(f"[{conflict['severity'].upper()}] {conflict['rule_id']} {conflict['file']}:{conflict['line']} - {conflict['message']}")
+            for violation in result["privacy_violations"]:
+                print(f"[{violation['severity'].upper()}] {violation['rule_id']} {violation['location']} - {violation['message']}")
+        if report.status != "pass":
+            raise SystemExit(1)
+        return
     elif args.command == "index": result = service.reindex()
     elif args.command == "search": result = service.search_memory(args.query, args.project, args.types, args.tags)
     elif args.command == "memory": result = service.get(args.id)

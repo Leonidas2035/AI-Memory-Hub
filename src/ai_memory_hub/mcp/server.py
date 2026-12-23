@@ -33,7 +33,14 @@ def create_server(service: MemoryService | None = None):
     def memory_validate() -> dict[str, Any]:
         bad=[]; total=0
         for path in service.store.iter_markdown_files():
-            try: service.store.parse(path.relative_to(service.store.vault)); total += 1
+            rel = path.relative_to(service.store.vault)
+            try:
+                record = service.store.parse(rel)
+                report = service.store.check_record_privacy(record, location=rel.as_posix())
+                if not report.allowed:
+                    bad.append({"path": str(path), "error": service.store.boundary.format_rejection_message(report), "violations": [v.to_dict() for v in report.violations]})
+                else:
+                    total += 1
             except Exception as exc: bad.append({"path": str(path), "error": str(exc)})
         return {"valid": not bad, "records": total, "failures": bad}
     @app.tool()

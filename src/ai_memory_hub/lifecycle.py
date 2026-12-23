@@ -17,6 +17,7 @@ from typing import Any
 import fcntl
 
 from ai_memory_hub.models.records import CodexWorkSession, ProjectStateDelta, PromotionCandidate, ValidationError
+from ai_memory_hub.privacy_boundary import DEFAULT_PRIVACY_BOUNDARY
 from ai_memory_hub.service import MemoryService
 
 EVENT_TYPES = {"file_read", "file_modified", "command", "test", "decision", "error", "blocker", "task", "commit", "push", "note"}
@@ -42,20 +43,19 @@ def _slug(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "", value).upper()
 
 
-def redact(value: Any) -> Any:
-    """Best-effort redaction, intentionally not a claim of perfect detection."""
+def _redact_short_assignments(value: Any) -> Any:
     if isinstance(value, dict):
-        return {str(k): redact(v) for k, v in value.items()}
+        return {str(k): _redact_short_assignments(v) for k, v in value.items()}
     if isinstance(value, list):
-        return [redact(v) for v in value]
+        return [_redact_short_assignments(v) for v in value]
     if not isinstance(value, str):
         return value
-    text = value
-    for pattern, replacement in SECRET_PATTERNS[:4]:
-        text = pattern.sub(replacement, text)
-    # Assignment values need a separate replacement so a secret is not echoed.
-    text = re.sub(r"(?i)\b(password|passwd|token|secret|api[_-]?key)\s*[:=]\s*(['\"]?)[^\s,'\"]+", r"\1=[REDACTED]", text)
-    return text
+    return re.sub(r"(?i)\b(password|passwd|token|secret|api[_-]?key)\s*[:=]\s*(['\"]?)(?!\[REDACTED)[^\s,'\"]+", r"\1=[REDACTED]", value)
+
+
+def redact(value: Any) -> Any:
+    """Deterministic redaction via PrivacyBoundary plus short assignment fallback."""
+    return _redact_short_assignments(DEFAULT_PRIVACY_BOUNDARY.sanitize_value(value))
 
 
 def _tokens(value: str) -> set[str]:

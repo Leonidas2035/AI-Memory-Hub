@@ -10,6 +10,8 @@ __pycache__/
 dist/
 build/
 *.egg-info/
+.obsidian/
+**/.obsidian/
 .obsidian/workspace.json
 .obsidian/workspace-mobile.json
 .obsidian/cache/

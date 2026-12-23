@@ -1,0 +1,11 @@
+[Unit]
+Description=AI-Memory-Hub deterministic zero-LLM dream consolidation (template)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/layman/AI-Memory-Hub/.venv/bin/aimemory --vault /home/layman/AI-Memory-Hub dream --min-evidence 3 --stale-days 90 --json
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+ReadWritePaths=/home/layman/AI-Memory-Hub/memory/promotions /home/layman/AI-Memory-Hub/.runtime/snapshots

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily timer for AI-Memory-Hub dream consolidation (template, disabled by default)
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

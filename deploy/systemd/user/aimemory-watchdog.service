@@ -1,0 +1,11 @@
+[Unit]
+Description=AI-Memory-Hub health watchdog and canary check (template)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/layman/AI-Memory-Hub/.venv/bin/aimemory --vault /home/layman/AI-Memory-Hub watchdog check --json
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+ReadWritePaths=/home/layman/AI-Memory-Hub/.runtime/watchdog

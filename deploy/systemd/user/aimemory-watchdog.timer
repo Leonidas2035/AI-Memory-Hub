@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic timer for AI-Memory-Hub health watchdog (template, disabled by default)
+
+[Timer]
+OnBootSec=5m
+OnUnitActiveSec=6h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

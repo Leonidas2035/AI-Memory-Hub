@@ -13,6 +13,8 @@ from ai_memory_hub.policy_lint import PolicyLinter
 from ai_memory_hub.dream import DreamEngine
 from ai_memory_hub.handoff import HandoffManager
 from ai_memory_hub.snapshots import SnapshotManager
+from ai_memory_hub.inbox_gateway import StrictInboxDispatcher
+from ai_memory_hub.watchdog import HealthWatchdog, JobCircuitBreaker
 
 
 def _service(args: argparse.Namespace) -> MemoryService:
@@ -78,6 +80,29 @@ def main() -> None:
     ho_validate = handoff_sub.add_parser("validate")
     ho_validate.add_argument("file_or_id")
     ho_validate.add_argument("--json", action="store_true", dest="as_json")
+    inbox_parser = sub.add_parser("inbox")
+    inbox_sub = inbox_parser.add_subparsers(dest="inbox_command", required=True)
+    in_ingest = inbox_sub.add_parser("ingest")
+    in_ingest.add_argument("--user-id", type=int, required=True)
+    in_ingest.add_argument("--allowed-user-id", type=int, action="append", required=True, dest="allowed_user_ids")
+    in_ingest.add_argument("--text", required=True)
+    in_ingest.add_argument("--forwarded", action="store_true")
+    in_ingest.add_argument("--source-kind", choices=["text", "voice", "forward", "file"], default="text")
+    in_ingest.add_argument("--chat-type", default="private")
+    in_ingest.add_argument("--json", action="store_true", dest="as_json")
+    in_list = inbox_sub.add_parser("list-quarantine")
+    in_list.add_argument("--json", action="store_true", dest="as_json")
+    wd_parser = sub.add_parser("watchdog")
+    wd_sub = wd_parser.add_subparsers(dest="watchdog_command", required=True)
+    wd_check = wd_sub.add_parser("check")
+    wd_check.add_argument("--heartbeat", action="append", default=[], help="name=path (repeatable)")
+    wd_check.add_argument("--release-json", type=Path, default=None)
+    wd_check.add_argument("--max-failures", type=int, default=3)
+    wd_check.add_argument("--heartbeat-max-age-seconds", type=int, default=3600)
+    wd_check.add_argument("--json", action="store_true", dest="as_json")
+    wd_reset = wd_sub.add_parser("reset-job")
+    wd_reset.add_argument("job_id")
+    wd_reset.add_argument("--json", action="store_true", dest="as_json")
     index = sub.add_parser("index"); index_sub = index.add_subparsers(dest="index_command", required=True); index_sub.add_parser("rebuild")
     search = sub.add_parser("search"); search.add_argument("query"); search.add_argument("--project"); search.add_argument("--type", action="append", dest="types"); search.add_argument("--tag", action="append", dest="tags")
     memory = sub.add_parser("memory"); memory_sub = memory.add_subparsers(dest="memory_command", required=True); show = memory_sub.add_parser("show"); show.add_argument("id")
@@ -182,6 +207,61 @@ def main() -> None:
             result = hm.latest(repo_name=args.repo_name)
         else:
             result = hm.validate(args.file_or_id)
+    elif args.command == "inbox":
+        if args.inbox_command == "ingest":
+            dispatcher = StrictInboxDispatcher(service.settings.vault_path, frozenset(args.allowed_user_ids))
+            dispatch_result = dispatcher.ingest(
+                user_id=args.user_id,
+                text=args.text,
+                chat_type=args.chat_type,
+                forwarded=args.forwarded,
+                source_kind=args.source_kind,
+            )
+            result = dispatch_result.to_dict()
+            print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+            if not dispatch_result.accepted:
+                raise SystemExit(1)
+            return
+        else:
+            quarantine_dir = service.settings.vault_path / "inbox" / "quarantine"
+            items = []
+            if quarantine_dir.exists():
+                import yaml
+
+                for path in sorted(quarantine_dir.glob("*.md")):
+                    raw = path.read_text(encoding="utf-8")
+                    meta = {}
+                    if raw.startswith("---\n"):
+                        parts = raw.split("---\n", 2)
+                        if len(parts) == 3:
+                            loaded = yaml.safe_load(parts[1]) or {}
+                            if isinstance(loaded, dict):
+                                meta = loaded
+                    items.append({"path": path.relative_to(service.settings.vault_path).as_posix(), **meta})
+            result = items
+    elif args.command == "watchdog":
+        if args.watchdog_command == "check":
+            heartbeats = {}
+            for spec in args.heartbeat:
+                if "=" in spec:
+                    name, raw_path = spec.split("=", 1)
+                    heartbeats[name.strip()] = Path(raw_path.strip())
+            wd = HealthWatchdog(
+                service.settings.vault_path,
+                max_consecutive_failures=args.max_failures,
+                heartbeat_max_age_seconds=args.heartbeat_max_age_seconds,
+            )
+            report = wd.check(heartbeats=heartbeats, release_json=args.release_json)
+            result = report.to_dict()
+            if args.as_json:
+                print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+            else:
+                print(report.telegram_summary)
+            if report.status != "GREEN":
+                raise SystemExit(1)
+            return
+        else:
+            result = JobCircuitBreaker(service.settings.vault_path).reset(args.job_id)
     elif args.command == "index": result = service.reindex()
     elif args.command == "search": result = service.search_memory(args.query, args.project, args.types, args.tags)
     elif args.command == "memory": result = service.get(args.id)

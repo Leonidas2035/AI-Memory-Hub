@@ -7,6 +7,8 @@ from ai_memory_hub.service import MemoryService
 from ai_memory_hub.lifecycle import LifecycleService
 from ai_memory_hub.market_research import MarketResearchService
 from ai_memory_hub.market.structured import BinanceMarketDataProvider, ParquetMarketStore, QuantEvidenceService
+from ai_memory_hub.handoff import HandoffManager
+from ai_memory_hub.snapshots import SnapshotManager
 
 
 def create_server(service: MemoryService | None = None):
@@ -163,6 +165,12 @@ def create_server(service: MemoryService | None = None):
     @app.tool()
     def quant_context_build(project: str, query: str, limits: dict[str, int] | None = None, symbol: str | None = None) -> dict[str, Any]:
         return lifecycle.build_context_bundle(project,query,limits,symbol)
+    @app.tool()
+    def memory_verify_integrity() -> dict[str, Any]:
+        return SnapshotManager(service.settings.vault_path).verify_integrity().to_dict()
+    @app.tool()
+    def memory_latest_handoff(repo: str | None = None) -> dict[str, Any] | None:
+        return HandoffManager(service.settings.vault_path).latest(repo_name=repo)
     return app
 
 
